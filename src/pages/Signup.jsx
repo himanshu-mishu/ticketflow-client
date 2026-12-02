@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Ticket, Eye, EyeOff } from "lucide-react";
 import { Button } from "../components/ui/button";
-import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import api, { getErrorMessage } from "../services/api";
 
 export default function Signup() {
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -51,23 +53,31 @@ export default function Signup() {
     try {
       setIsSubmitting(true);
 
-      // Send signup request to Express backend
-      const response = await api.post("/auth/signup", {
+      // Create the account
+      await api.post("/auth/signup", {
         name: name.trim(),
         email: normalizedEmail,
         password,
       });
 
-      console.log("Signup successful:", response.data);
-
-      // Redirect to login after successful signup
-      navigate("/login", { replace: true });
+      // Sign the new user in automatically
+      try {
+        await login({ email: normalizedEmail, password });
+        navigate("/dashboard", { replace: true });
+      } catch {
+        navigate("/login", {
+          replace: true,
+          state: { message: "Account created. Please sign in to continue." },
+        });
+      }
     } catch (error) {
       console.error("Signup error:", error);
 
       setError(
-        error.response?.data?.message ||
+        getErrorMessage(
+          error,
           "Unable to create your account. Please try again.",
+        ),
       );
     } finally {
       setIsSubmitting(false);

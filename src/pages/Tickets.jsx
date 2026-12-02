@@ -1,156 +1,175 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Plus, RefreshCw } from "lucide-react";
+
+import PageHeader from "../components/layout/PageHeader";
+import CreateTicketDialog from "../components/tickets/CreateTicketDialog";
+import TicketFilters from "../components/tickets/TicketFilters";
+import TicketTable from "../components/tickets/TicketTable";
+import { Button } from "../components/ui/button";
+import { Card, CardFooter } from "../components/ui/card";
 import { useTickets } from "../hooks/useTickets";
-import CreateTicket from "../components/CreateTicket";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { getErrorMessage } from "../services/api";
 
 export default function Tickets() {
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("");
-  const [priority, setPriority] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const { data, isLoading, isError, error, isFetching } = useTickets({
+  const page = Math.max(
+    1,
+    Number.parseInt(searchParams.get("page") ?? "1", 10) || 1,
+  );
+  const status = searchParams.get("status") ?? "";
+  const priority = searchParams.get("priority") ?? "";
+  const assigneeId = searchParams.get("assigneeId") ?? "";
+  const overdue = searchParams.get("overdue") ?? "";
+  const q = searchParams.get("q") ?? "";
+
+  const [searchInput, setSearchInput] = useState(q);
+  const debouncedSearch = useDebouncedValue(searchInput, 350);
+
+  function updateParams(patch) {
+    const next = new URLSearchParams(searchParams);
+
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === "" || value === null || value === undefined) {
+        next.delete(key);
+      } else {
+        next.set(key, String(value));
+      }
+    }
+
+    setSearchParams(next, { replace: true });
+  }
+
+  useEffect(() => {
+    if (debouncedSearch === q) return;
+
+    updateParams({ q: debouncedSearch, page: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  const { data, isLoading, isFetching, isError, error, refetch } = useTickets({
     page,
     limit: 10,
     status: status || undefined,
     priority: priority || undefined,
+    assigneeId: assigneeId || undefined,
+    overdue: overdue || undefined,
+    q: q || undefined,
   });
 
   const tickets = data?.tickets ?? [];
   const pagination = data?.pagination;
 
-  function handleStatusChange(value) {
-    setStatus(value);
-    setPage(1);
-  }
-
-  function handlePriorityChange(value) {
-    setPriority(value);
-    setPage(1);
-  }
-
-  if (isLoading) {
-    return <div className="p-8">Loading tickets...</div>;
-  }
-
-  if (isError) {
-    return (
-      <div className="p-8 text-red-600">
-        Unable to fetch tickets: {error.message}
-      </div>
-    );
+  function handleClear() {
+    setSearchInput("");
+    setSearchParams({}, { replace: true });
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 p-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-blue-600">Tickets</h1>
-          <p className="text-gray-600">
-            Manage and track your support tickets.
+    <div>
+      <PageHeader
+        eyebrow="Support queue"
+        title="Tickets"
+        description="Create, triage, and track support requests from one place."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              aria-label="Refresh tickets"
+            >
+              <RefreshCw
+                className={isFetching ? "size-4 animate-spin" : "size-4"}
+              />
+              Refresh
+            </Button>
+
+            <Button
+              onClick={() => setCreateOpen(true)}
+              className="bg-indigo-600 text-white hover:bg-indigo-700"
+            >
+              <Plus className="size-4" />
+              New ticket
+            </Button>
+          </>
+        }
+      />
+
+      <TicketFilters
+        search={searchInput}
+        onSearchChange={setSearchInput}
+        status={status}
+        onStatusChange={(value) => updateParams({ status: value, page: "" })}
+        priority={priority}
+        onPriorityChange={(value) =>
+          updateParams({ priority: value, page: "" })
+        }
+        assigneeId={assigneeId}
+        onAssigneeChange={(value) =>
+          updateParams({ assigneeId: value, page: "" })
+        }
+        overdue={overdue}
+        onOverdueChange={(value) => updateParams({ overdue: value, page: "" })}
+        onClear={handleClear}
+        resultCount={pagination?.total}
+      />
+
+      {isError ? (
+        <Card className="p-6">
+          <h2 className="font-semibold text-rose-800">
+            Unable to load tickets
+          </h2>
+          <p className="mt-1 text-sm text-rose-700">
+            {getErrorMessage(error, "Please try again.")}
           </p>
-        </div>
+          <Button className="mt-4" onClick={() => refetch()}>
+            Try again
+          </Button>
+        </Card>
+      ) : (
+        <Card className="overflow-hidden">
+          <TicketTable tickets={tickets} isLoading={isLoading} />
 
-        {isFetching && (
-          <span className="text-sm text-gray-500">Updating...</span>
-        )}
-      </div>
+          {pagination && pagination.total > 0 && (
+            <CardFooter className="justify-between">
+              <p className="text-xs text-slate-500 sm:text-sm">
+                Page {pagination.page} of {pagination.totalPages} ·{" "}
+                {pagination.total}{" "}
+                {pagination.total === 1 ? "ticket" : "tickets"}
+              </p>
 
-      <CreateTicket />
-      
-      {/* Filters */}
-      <div className="mb-6 flex flex-wrap gap-4">
-        <select
-          value={status}
-          onChange={(e) => handleStatusChange(e.target.value)}
-          className="rounded-lg border bg-white p-2"
-        >
-          <option value="">All statuses</option>
-          <option value="OPEN">Open</option>
-          <option value="IN_PROGRESS">In Progress</option>
-          <option value="RESOLVED">Resolved</option>
-          <option value="CLOSED">Closed</option>
-        </select>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1 || isFetching}
+                  onClick={() => updateParams({ page: page - 1 })}
+                >
+                  Previous
+                </Button>
 
-        <select
-          value={priority}
-          onChange={(e) => handlePriorityChange(e.target.value)}
-          className="rounded-lg border bg-white p-2"
-        >
-          <option value="">All priorities</option>
-          <option value="LOW">Low</option>
-          <option value="MEDIUM">Medium</option>
-          <option value="HIGH">High</option>
-          <option value="URGENT">Urgent</option>
-        </select>
-      </div>
-
-      {/* Ticket list */}
-      <div className="overflow-hidden rounded-xl bg-white shadow">
-        {tickets.length === 0 ? (
-          <p className="p-6 text-gray-500">No tickets found.</p>
-        ) : (
-          <div className="divide-y">
-            {tickets.map((ticket) => (
-              <div
-                key={ticket.id}
-                className="flex flex-wrap items-center justify-between gap-4 p-5"
-              >
-                <div>
-                  <h2 className="font-semibold text-gray-800">
-                    {ticket.title}
-                  </h2>
-
-                  <p className="mt-1 text-sm text-gray-500">
-                    {ticket.description}
-                  </p>
-
-                  <p className="mt-2 text-xs text-gray-400">
-                    Created: {new Date(ticket.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-
-                <div className="flex gap-3 text-sm">
-                  <span className="rounded-full bg-blue-100 px-3 py-1 text-blue-700">
-                    {ticket.status}
-                  </span>
-
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-orange-700">
-                    {ticket.priority}
-                  </span>
-                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= pagination.totalPages || isFetching}
+                  onClick={() => updateParams({ page: page + 1 })}
+                >
+                  Next
+                </Button>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Pagination */}
-      {pagination && (
-        <div className="mt-6 flex items-center justify-between">
-          <p className="text-sm text-gray-600">
-            Page {pagination.page} of {pagination.totalPages}
-            {" · "}
-            {pagination.total} tickets
-          </p>
-
-          <div className="flex gap-3">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage((current) => current - 1)}
-              className="rounded-lg border bg-white px-4 py-2 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Previous
-            </button>
-
-            <button
-              disabled={page >= pagination.totalPages}
-              onClick={() => setPage((current) => current + 1)}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </div>
+            </CardFooter>
+          )}
+        </Card>
       )}
+
+      <CreateTicketDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+      />
     </div>
   );
 }

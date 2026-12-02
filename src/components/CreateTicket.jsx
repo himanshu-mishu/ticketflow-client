@@ -1,4 +1,3 @@
-
 import { useRef, useState } from "react";
 import { useCreateTicket } from "../hooks/useCreateTicket";
 
@@ -9,13 +8,7 @@ export default function CreateTicket() {
 
   const idempotencyKeyRef = useRef(null);
 
-  const {
-    mutate,
-    isPending,
-    isError,
-    error,
-    isSuccess,
-  } = useCreateTicket();
+  const { mutate, isPending, isError, error, isSuccess } = useCreateTicket();
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -45,7 +38,7 @@ export default function CreateTicket() {
           setPriority("MEDIUM");
           idempotencyKeyRef.current = null;
         },
-      }
+      },
     );
   }
 
@@ -113,9 +106,7 @@ export default function CreateTicket() {
         )}
 
         {isSuccess && (
-          <p className="text-sm text-green-600">
-            Ticket created successfully!
-          </p>
+          <p className="text-sm text-green-600">Ticket created successfully!</p>
         )}
 
         <button

@@ -1,4 +1,3 @@
-
 import { useQuery } from "@tanstack/react-query";
 import api from "../services/api";
 
@@ -7,9 +6,17 @@ export function useTickets({
   limit = 10,
   status,
   priority,
+  assigneeId,
+  q,
+  overdue,
+  sort = "createdAt",
+  order = "desc",
 } = {}) {
   return useQuery({
-    queryKey: ["tickets", { page, limit, status, priority }],
+    queryKey: [
+      "tickets",
+      { page, limit, status, priority, assigneeId, q, overdue, sort, order },
+    ],
 
     queryFn: async () => {
       const response = await api.get("/tickets", {
@@ -18,10 +25,17 @@ export function useTickets({
           limit,
           status,
           priority,
+          assigneeId,
+          q,
+          overdue,
+          sort,
+          order,
         },
       });
 
       return response.data;
     },
+
+    placeholderData: (previous) => previous,
   });
 }

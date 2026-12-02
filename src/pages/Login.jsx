@@ -1,22 +1,25 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Ticket, Eye, EyeOff } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import { getErrorMessage } from "../services/api";
 
 export default function Login() {
   const navigate = useNavigate();
-  const { setUser } = useAuth();
+  const location = useLocation();
+  const { login } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState(location.state?.message ?? "");
   const [error, setError] = useState("");
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    setNotice("");
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError("Please enter a valid email address.");
@@ -31,24 +34,27 @@ export default function Login() {
     try {
       setIsSubmitting(true);
 
-      await api.post("/auth/login", {
+      await login({
         email: email.trim(),
         password,
       });
 
-      // Fetch the authenticated user's details
-      const userResponse = await api.get("/auth/me");
+      const destination = location.state?.from;
 
-      // Update global authentication state
-      setUser(userResponse.data.user);
-
-      navigate("/dashboard", { replace: true });
+      navigate(
+        typeof destination === "string" && destination.startsWith("/")
+          ? destination
+          : "/dashboard",
+        { replace: true },
+      );
     } catch (error) {
       console.error("Login error:", error);
 
       setError(
-        error.response?.data?.message ||
+        getErrorMessage(
+          error,
           "Unable to connect to the server. Please try again.",
+        ),
       );
     } finally {
       setIsSubmitting(false);
@@ -101,22 +107,12 @@ export default function Login() {
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label
-                htmlFor="password"
-                className="text-sm font-medium text-slate-700"
-              >
-                Password
-              </label>
-              <button
-                type="button"
-                disabled
-                title="Password recovery will be implemented later"
-                className="text-xs font-medium text-slate-400"
-              >
-                Forgot password?
-              </button>
-            </div>
+            <label
+              htmlFor="password"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
+              Password
+            </label>
 
             <div className="relative">
               <input
@@ -140,6 +136,12 @@ export default function Login() {
               </button>
             </div>
           </div>
+
+          {notice && !error && (
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
+              {notice}
+            </p>
+          )}
 
           {error && (
             <p

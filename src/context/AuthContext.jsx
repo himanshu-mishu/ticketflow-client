@@ -1,50 +1,93 @@
-
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import api from "../services/api";
 
-// Create a context to share authentication state
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Check whether a user is already authenticated
+  const clearSession = useCallback(() => {
+    setUser(null);
+    queryClient.clear();
+  }, [queryClient]);
+
+  // Restore the session on first load
   useEffect(() => {
+    let cancelled = false;
+
     async function checkAuth() {
       try {
         const response = await api.get("/auth/me");
-        setUser(response.data.user);
-      } catch (error) {
-        setUser(null);
+
+        if (!cancelled) {
+          setUser(response.data.user);
+        }
+      } catch {
+        if (!cancelled) {
+          setUser(null);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     checkAuth();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // The API interceptor fires this when the refresh token is no longer valid
+  useEffect(() => {
+    function handleExpired() {
+      clearSession();
+    }
+
+    window.addEventListener("ticketflow:session-expired", handleExpired);
+
+    return () => {
+      window.removeEventListener("ticketflow:session-expired", handleExpired);
+    };
+  }, [clearSession]);
+
+  const login = useCallback(async (credentials) => {
+    const response = await api.post("/auth/login", credentials);
+    setUser(response.data.user);
+    return response.data.user;
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      clearSession();
+    }
+  }, [clearSession]);
 
   const value = {
     user,
     setUser,
     loading,
+    login,
+    logout,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-// Custom hook to access authentication context
 export function useAuth() {
   const context = useContext(AuthContext);
 

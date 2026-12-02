@@ -1,16 +1,24 @@
-
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { LoadingScreen } from "./ui/spinner";
 
 export default function PublicRoute({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
-    return <p className="p-6 text-center">Checking authentication...</p>;
+    return <LoadingScreen label="Checking authentication..." />;
   }
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    const from = location.state?.from;
+
+    return (
+      <Navigate
+        to={typeof from === "string" && from.startsWith("/") ? from : "/dashboard"}
+        replace
+      />
+    );
   }
 
   return children;
